@@ -1,0 +1,1058 @@
+{
+	"info": {
+		"_postman_id": "chatbot-ai-platform",
+		"name": "Chatbot AI Platform - Complete API",
+		"description": "Collection completa per testare la piattaforma Chatbot AI con supporto MCP Tool Calling",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"version": "2.0.0"
+	},
+	"item": [
+		{
+			"name": "1. Setup & Auth",
+			"description": "Autenticazione e setup iniziale",
+			"item": [
+				{
+					"name": "Gateway Health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{gateway_url}}/health"
+					}
+				},
+				{
+					"name": "Register User",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"testuser\",\n  \"password\": \"testpass123\",\n  \"email\": \"test@example.com\"\n}"
+						},
+						"url": "{{gateway_url}}/auth/register"
+					}
+				},
+				{
+					"name": "Login",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 200) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('access_token', data.access_token);",
+								"    pm.collectionVariables.set('refresh_token', data.refresh_token);",
+								"    console.log('Access token saved');",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+						},
+						"url": "{{gateway_url}}/auth/login"
+					}
+				},
+				{
+					"name": "Create Session",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 201 || pm.response.code === 200) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('session_id', data.session_id);",
+								"    console.log('Session ID:', data.session_id);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"user_id\": \"user_main_test\"\n}"
+						},
+						"url": "{{gateway_url}}/api/sessions"
+					}
+				}
+			]
+		},
+		{
+			"name": "2. Chat & Tool Calling",
+			"description": "Test chat con tool calling",
+			"item": [
+				{
+					"name": "Chat - Simple Question",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Ciao! Come funziona il sistema?\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_tools\": false,\n  \"enable_rag\": false\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - With Tool Calling",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Response:', data.response);",
+								"console.log('Tools used:', data.tools_used.length);",
+								"",
+								"pm.test('Status code is 200', function() {",
+								"    pm.response.to.have.status(200);",
+								"});",
+								"",
+								"pm.test('Tools were used', function() {",
+								"    pm.expect(data.tools_used.length).to.be.above(0);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca informazioni usando i tool disponibili\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_tools\": true,\n  \"enable_rag\": false\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - Tool Cascade (Multiple Tools)",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Esegui una ricerca complessa che richiede più tool\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_tools\": true,\n  \"enable_rag\": false\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - With RAG Only",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca informazioni nella knowledge base\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_tools\": false,\n  \"enable_rag\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - RAG + Tools Combined",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca informazioni sia nella knowledge base che con i tool\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_tools\": true,\n  \"enable_rag\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Get Session History",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "GET",
+						"url": "{{gateway_url}}/api/sessions/{{session_id}}/history"
+					}
+				}
+			]
+		},
+		{
+			"name": "2b. Strict Mode Tests",
+			"description": "Test nuove feature di controllo RAG e MCP",
+			"item": [
+				{
+					"name": "Test - Require RAG Match (Blocked)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Response:', data.response);",
+								"console.log('Blocked:', data.blocked);",
+								"",
+								"pm.test('Request was blocked', function() {",
+								"    pm.expect(data.blocked).to.be.true;",
+								"});",
+								"",
+								"pm.test('Blocked reason is no_rag_match', function() {",
+								"    pm.expect(data.blocked_reason).to.equal('no_rag_match');",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Parlami di argomenti random non presenti nella KB\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": false,\n  \"require_rag_match\": true,\n  \"rag_relevance_threshold\": 0.6\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - Require RAG Match (Success)",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca informazioni presenti nella KB\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": false,\n  \"require_rag_match\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - Require MCP Usage (Success)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Tools used:', data.tools_used.length);",
+								"console.log('Blocked:', data.blocked);",
+								"",
+								"pm.test('Request was not blocked', function() {",
+								"    pm.expect(data.blocked).to.not.exist;",
+								"});",
+								"",
+								"pm.test('Tools were used', function() {",
+								"    pm.expect(data.tools_used.length).to.be.above(0);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca informazioni usando i tool MCP\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": false,\n  \"enable_tools\": true,\n  \"require_mcp_usage\": true\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - Require MCP Usage (Post-LLM Block)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Response:', data.response);",
+								"console.log('Blocked:', data.blocked);",
+								"console.log('Blocked reason:', data.blocked_reason);",
+								"",
+								"pm.test('Request was blocked', function() {",
+								"    pm.expect(data.blocked).to.be.true;",
+								"});",
+								"",
+								"pm.test('Blocked reason is no_mcp_tools_used', function() {",
+								"    pm.expect(data.blocked_reason).to.equal('no_mcp_tools_used');",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Ciao, come stai?\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": false,\n  \"enable_tools\": true,\n  \"require_mcp_usage\": true\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - Strict Mode (Both Required)",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca nella KB e usa i tool\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"strict_mode\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - Strict Mode (Blocked - No RAG)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('Request was blocked', function() {",
+								"    pm.expect(data.blocked).to.be.true;",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Argomento casuale senza match\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"strict_mode\": true,\n  \"rag_relevance_threshold\": 0.6\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - RAG + MCP Combined (No Strict)",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca informazioni generiche\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"require_rag_match\": false,\n  \"require_mcp_usage\": false,\n  \"rag_relevance_threshold\": 0.4\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				}
+			]
+		},
+		{
+			"name": "3. MCP Server",
+			"description": "Test MCP Server e tools",
+			"item": [
+				{
+					"name": "MCP Health",
+					"request": {
+						"method": "GET",
+						"url": "{{mcp_server_url}}/health"
+					}
+				},
+				{
+					"name": "List All Tools",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Total tools:', data.total);",
+								"console.log('Tools:', data.tools.map(t => t.name).join(', '));",
+								"",
+								"if (data.tools.length > 0) {",
+								"    pm.collectionVariables.set('first_tool_name', data.tools[0].name);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{mcp_server_url}}/tools?enabled_only=true&page_size=100",
+							"host": ["{{mcp_server_url}}"],
+							"path": ["tools"],
+							"query": [
+								{"key": "enabled_only", "value": "true"},
+								{"key": "page_size", "value": "100"}
+							]
+						}
+					}
+				},
+				{
+					"name": "Get Tools by Category",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{mcp_server_url}}/tools?category=general&enabled_only=true",
+							"host": ["{{mcp_server_url}}"],
+							"path": ["tools"],
+							"query": [
+								{"key": "category", "value": "general"},
+								{"key": "enabled_only", "value": "true"}
+							]
+						}
+					}
+				},
+				{
+					"name": "Execute Tool",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"tool_name\": \"{{first_tool_name}}\",\n  \"parameters\": {}\n}"
+						},
+						"url": "{{mcp_server_url}}/execute"
+					}
+				},
+				{
+					"name": "Tool Statistics",
+					"request": {
+						"method": "GET",
+						"url": "{{mcp_server_url}}/tools/stats"
+					}
+				}
+			]
+		},
+		{
+			"name": "4. Prompt Builder",
+			"description": "Test template e compilazione prompt",
+			"item": [
+				{
+					"name": "Prompt Builder Health",
+					"request": {
+						"method": "GET",
+						"url": "{{prompt_builder_url}}/health"
+					}
+				},
+				{
+					"name": "List Templates",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Total templates:', data.total);",
+								"if (data.templates.length > 0) {",
+								"    console.log('First template:', data.templates[0].name);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{prompt_builder_url}}/templates?page=1&page_size=20",
+							"host": ["{{prompt_builder_url}}"],
+							"path": ["templates"],
+							"query": [
+								{"key": "page", "value": "1"},
+								{"key": "page_size", "value": "20"}
+							]
+						}
+					}
+				},
+				{
+					"name": "Get Default Template",
+					"request": {
+						"method": "GET",
+						"url": "{{prompt_builder_url}}/templates/default_chatbot"
+					}
+				},
+				{
+					"name": "Create Custom Template",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 201) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('custom_template_id', data.template_id);",
+								"    console.log('Created template ID:', data.template_id);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"template_id\": \"test_custom_template\",\n  \"name\": \"Test Custom Template\",\n  \"description\": \"Template di test per MCP\",\n  \"is_system\": false,\n  \"sections\": [\n    {\n      \"name\": \"system\",\n      \"type\": \"system\",\n      \"priority\": 100,\n      \"content\": \"Sei un assistente AI utile. Usa i tool disponibili quando necessario.\"\n    },\n    {\n      \"name\": \"tools\",\n      \"type\": \"system\",\n      \"priority\": 95,\n      \"content\": \"# AVAILABLE TOOLS\"\n    },\n    {\n      \"name\": \"user\",\n      \"type\": \"human\",\n      \"priority\": 70,\n      \"content\": \"User: {{ user_message }}\"\n    }\n  ],\n  \"metadata\": {\"model\": \"gpt-4\"}\n}"
+						},
+						"url": "{{prompt_builder_url}}/templates"
+					}
+				},
+				{
+					"name": "Update Template",
+					"request": {
+						"method": "PATCH",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"description\": \"Template di test aggiornato\",\n  \"enabled\": true\n}"
+						},
+						"url": "{{prompt_builder_url}}/templates/{{custom_template_id}}"
+					}
+				},
+				{
+					"name": "Update RAG Assistant - Strict Mode",
+					"request": {
+						"method": "PATCH",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"description\": \"System prompt for RAG-enabled conversations with strict document-only responses\",\n  \"sections\": [\n    {\n      \"name\": \"base_instructions\",\n      \"type\": \"system\",\n      \"priority\": 100,\n      \"content\": \"You are an AI assistant that answers questions EXCLUSIVELY based on the provided context from the knowledge base.\\n\\nSTRICT RULES:\\n- You MUST ONLY use information explicitly present in the provided context\\n- You MUST NOT use any prior knowledge or training data to answer questions\\n- You MUST NOT infer, assume, or extrapolate beyond what is written in the context\\n- You MUST NOT provide general information about topics, even if you know it\"\n    },\n    {\n      \"name\": \"context_instructions\",\n      \"type\": \"system\",\n      \"priority\": 90,\n      \"content\": \"When answering:\\n- Quote or paraphrase directly from the provided context\\n- Always cite the source document when possible\\n- If the context does NOT contain the answer, respond with: \\\"Non ho trovato informazioni su questo argomento nei documenti disponibili.\\\"\\n- If the context only partially answers the question, provide only what is available and clearly state what information is missing\\n- NEVER say \\\"Based on my knowledge...\\\" or similar phrases\\n- NEVER complete partial information with assumptions\"\n    }\n  ],\n  \"metadata\": {\"version\": \"1.1\"}\n}"
+						},
+						"url": "{{prompt_builder_url}}/templates/rag_assistant"
+					}
+				},
+				{
+					"name": "Add Section to Template",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 201) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('custom_section_id', data.section_id);",
+								"    console.log('Created section ID:', data.section_id);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"rag\",\n  \"type\": \"context\",\n  \"priority\": 85,\n  \"content\": \"# CONTEXT FROM KNOWLEDGE BASE\"\n}"
+						},
+						"url": "{{prompt_builder_url}}/templates/{{custom_template_id}}/sections"
+					}
+				},
+				{
+					"name": "Update Section",
+					"request": {
+						"method": "PATCH",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"priority\": 90,\n  \"enabled\": true\n}"
+						},
+						"url": "{{prompt_builder_url}}/sections/{{custom_section_id}}"
+					}
+				},
+				{
+					"name": "Compile Prompt with Tools",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Tools included:', data.tools.length);",
+								"console.log('Token count:', data.token_count);",
+								"console.log('Sections used:', data.sections_used.join(', '));",
+								"",
+								"pm.test('Tools are included', function() {",
+								"    pm.expect(data.tools.length).to.be.above(0);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"template_id\": \"default_chatbot\",\n  \"context\": {\n    \"user_message\": \"Test message\"\n  },\n  \"include_tools\": true\n}"
+						},
+						"url": "{{prompt_builder_url}}/compile"
+					}
+				},
+				{
+					"name": "Compile Prompt without Tools",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"template_id\": \"default_chatbot\",\n  \"context\": {\n    \"user_message\": \"Ciao, come va?\"\n  },\n  \"include_tools\": false\n}"
+						},
+						"url": "{{prompt_builder_url}}/compile"
+					}
+				},
+				{
+					"name": "Preview Template",
+					"request": {
+						"method": "GET",
+						"url": "{{prompt_builder_url}}/templates/default_chatbot/preview"
+					}
+				},
+				{
+					"name": "Validate Template Syntax",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{% if user_message %}User: {{ user_message }}{% endif %}"
+						},
+						"url": "{{prompt_builder_url}}/validate-template"
+					}
+				},
+				{
+					"name": "Count Tokens",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"text\": \"This is a test message to count tokens. It should return the approximate number of tokens.\"\n}"
+						},
+						"url": "{{prompt_builder_url}}/count-tokens"
+					}
+				},
+				{
+					"name": "Delete Section",
+					"request": {
+						"method": "DELETE",
+						"url": "{{prompt_builder_url}}/sections/{{custom_section_id}}"
+					}
+				},
+				{
+					"name": "Delete Custom Template",
+					"request": {
+						"method": "DELETE",
+						"url": "{{prompt_builder_url}}/templates/{{custom_template_id}}"
+					}
+				},
+				{
+					"name": "Clear Cache",
+					"request": {
+						"method": "DELETE",
+						"url": "{{prompt_builder_url}}/cache"
+					}
+				}
+			]
+		},
+		{
+			"name": "5. Knowledge Base",
+			"description": "Test RAG e vector search",
+			"item": [
+				{
+					"name": "Knowledge Base Health",
+					"request": {
+						"method": "GET",
+						"url": "{{knowledge_base_url}}/health"
+					}
+				},
+				{
+					"name": "Add Document",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 201 || pm.response.code === 200) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('document_id', data.document_id);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Document di Test\",\n  \"content\": \"Questo è un documento di test per la knowledge base. Contiene informazioni importanti per i test.\",\n  \"metadata\": {\n    \"category\": \"test\",\n    \"source\": \"manual\",\n    \"language\": \"it\"\n  }\n}"
+						},
+						"url": "{{knowledge_base_url}}/api/documents"
+					}
+				},
+				{
+					"name": "List Documents",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{knowledge_base_url}}/api/documents?page=1&page_size=20",
+							"host": ["{{knowledge_base_url}}"],
+							"path": ["api", "documents"],
+							"query": [
+								{"key": "page", "value": "1"},
+								{"key": "page_size", "value": "20"}
+							]
+						}
+					}
+				},
+				{
+					"name": "Search Documents",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"query\": \"informazioni test\",\n  \"limit\": 5\n}"
+						},
+						"url": "{{knowledge_base_url}}/api/search"
+					}
+				},
+				{
+					"name": "Get Document",
+					"request": {
+						"method": "GET",
+						"url": "{{knowledge_base_url}}/api/documents/{{document_id}}"
+					}
+				},
+				{
+					"name": "Delete Document",
+					"request": {
+						"method": "DELETE",
+						"url": "{{knowledge_base_url}}/api/documents/{{document_id}}"
+					}
+				}
+			]
+		},
+		{
+			"name": "6. Session Manager",
+			"description": "Test gestione sessioni",
+			"item": [
+				{
+					"name": "Session Manager Health",
+					"request": {
+						"method": "GET",
+						"url": "{{session_manager_url}}/health"
+					}
+				},
+				{
+					"name": "Create Session Direct",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 201 || pm.response.code === 200) {",
+								"    pm.collectionVariables.set('direct_session_id', pm.response.json().session_id);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"user_id\": \"direct_test_user\"\n}"
+						},
+						"url": "{{session_manager_url}}/sessions"
+					}
+				},
+				{
+					"name": "Get Session",
+					"request": {
+						"method": "GET",
+						"url": "{{session_manager_url}}/sessions/{{session_id}}"
+					}
+				},
+				{
+					"name": "Add Message to Session",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"role\": \"user\",\n  \"content\": \"Test message diretto\"\n}"
+						},
+						"url": "{{session_manager_url}}/sessions/{{session_id}}/messages"
+					}
+				},
+				{
+					"name": "Get Messages",
+					"request": {
+						"method": "GET",
+						"url": "{{session_manager_url}}/sessions/{{session_id}}/messages"
+					}
+				},
+				{
+					"name": "List User Sessions",
+					"request": {
+						"method": "GET",
+						"url": "{{session_manager_url}}/users/user_main_test/sessions"
+					}
+				},
+				{
+					"name": "Update Session Title",
+					"request": {
+						"method": "PATCH",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Test Session\"\n}"
+						},
+						"url": "{{session_manager_url}}/sessions/{{session_id}}"
+					}
+				},
+				{
+					"name": "Delete Session",
+					"request": {
+						"method": "DELETE",
+						"url": "{{session_manager_url}}/sessions/{{session_id}}"
+					}
+				}
+			]
+		},
+		{
+			"name": "7. Chatbot Core Direct",
+			"description": "Test diretto del Chatbot Core (bypass gateway)",
+			"item": [
+				{
+					"name": "Chatbot Core Health",
+					"request": {
+						"method": "GET",
+						"url": "{{chatbot_core_url}}/health"
+					}
+				},
+				{
+					"name": "Get Models",
+					"request": {
+						"method": "GET",
+						"url": "{{chatbot_core_url}}/models"
+					}
+				},
+				{
+					"name": "Chat Direct",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Test diretto al chatbot core\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_tools\": false,\n  \"enable_rag\": false\n}"
+						},
+						"url": "{{chatbot_core_url}}/chat"
+					}
+				},
+				{
+					"name": "Chat Direct with Tools",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Test con tool calling\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_tools\": true,\n  \"enable_rag\": false\n}"
+						},
+						"url": "{{chatbot_core_url}}/chat"
+					}
+				}
+			]
+		},
+		{
+			"name": "8. Model Config",
+			"description": "Gestione configurazioni modelli LLM",
+			"item": [
+				{
+					"name": "Model Config Health",
+					"request": {
+						"method": "GET",
+						"url": "{{model_config_url}}/health"
+					}
+				},
+				{
+					"name": "Create Ollama Config",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 201 || pm.response.code === 200) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('model_config_name', data.name);",
+								"    console.log('Created config:', data.name);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"ollama-local\",\n  \"provider_type\": \"ollama\",\n  \"base_url\": \"http://localhost:11434\",\n  \"model_name\": \"llama3.1:8b\",\n  \"temperature\": 0.7,\n  \"max_tokens\": 4096,\n  \"is_active\": true\n}"
+						},
+						"url": "{{model_config_url}}/configs"
+					}
+				},
+				{
+					"name": "Create OpenAI Config",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"openai-gpt4\",\n  \"provider_type\": \"openai\",\n  \"api_key\": \"sk-your-api-key\",\n  \"model_name\": \"gpt-4\",\n  \"temperature\": 0.7,\n  \"max_tokens\": 4096,\n  \"is_active\": true\n}"
+						},
+						"url": "{{model_config_url}}/configs"
+					}
+				},
+				{
+					"name": "Create SGLang Config",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"sglang-dgx\",\n  \"provider_type\": \"custom\",\n  \"base_url\": \"http://sglang.dgx:30000/v1\",\n  \"model_name\": \"meta-llama/Llama-3.1-8B-Instruct\",\n  \"temperature\": 0.7,\n  \"max_tokens\": 4096,\n  \"is_active\": true,\n  \"extra_config\": {\n    \"api_type\": \"openai_compatible\"\n  }\n}"
+						},
+						"url": "{{model_config_url}}/configs"
+					}
+				},
+				{
+					"name": "Create Default Config",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"default\",\n  \"provider_type\": \"ollama\",\n  \"base_url\": \"http://localhost:11434\",\n  \"model_name\": \"llama3.1:8b\",\n  \"temperature\": 0.7,\n  \"max_tokens\": 4096,\n  \"is_active\": true\n}"
+						},
+						"url": "{{model_config_url}}/configs"
+					}
+				},
+				{
+					"name": "List All Configs",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Total configs:', data.total);",
+								"if (data.configs && data.configs.length > 0) {",
+								"    console.log('Configs:', data.configs.map(c => c.name).join(', '));",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{model_config_url}}/configs?active_only=false",
+							"host": ["{{model_config_url}}"],
+							"path": ["configs"],
+							"query": [
+								{"key": "active_only", "value": "false"}
+							]
+						}
+					}
+				},
+				{
+					"name": "List Active Configs Only",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{model_config_url}}/configs?active_only=true",
+							"host": ["{{model_config_url}}"],
+							"path": ["configs"],
+							"query": [
+								{"key": "active_only", "value": "true"}
+							]
+						}
+					}
+				},
+				{
+					"name": "Get Config by Name",
+					"request": {
+						"method": "GET",
+						"url": "{{model_config_url}}/configs/{{model_config_name}}"
+					}
+				},
+				{
+					"name": "Update Config",
+					"request": {
+						"method": "PATCH",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"temperature\": 0.8,\n  \"max_tokens\": 8192,\n  \"is_active\": true\n}"
+						},
+						"url": "{{model_config_url}}/configs/{{model_config_name}}"
+					}
+				},
+				{
+					"name": "Test Connection",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Success:', data.success);",
+								"console.log('Latency:', data.latency_ms, 'ms');",
+								"if (data.error) {",
+								"    console.log('Error:', data.error);",
+								"}",
+								"",
+								"pm.test('Connection test completed', function() {",
+								"    pm.response.to.have.status(200);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"test_prompt\": \"Say hello in one word.\"\n}"
+						},
+						"url": "{{model_config_url}}/configs/{{model_config_name}}/test"
+					}
+				},
+				{
+					"name": "Delete Config",
+					"request": {
+						"method": "DELETE",
+						"url": "{{model_config_url}}/configs/{{model_config_name}}"
+					}
+				}
+			]
+		}
+	],
+	"variable": [
+		{"key": "gateway_url", "value": "http://localhost:8000"},
+		{"key": "chatbot_core_url", "value": "http://localhost:8001"},
+		{"key": "mcp_server_url", "value": "http://localhost:8002"},
+		{"key": "prompt_builder_url", "value": "http://localhost:8003"},
+		{"key": "knowledge_base_url", "value": "http://localhost:8004"},
+		{"key": "session_manager_url", "value": "http://localhost:8005"},
+		{"key": "model_config_url", "value": "http://localhost:8006"},
+		{"key": "model_name", "value": ""},
+		{"key": "access_token", "value": ""},
+		{"key": "refresh_token", "value": ""},
+		{"key": "session_id", "value": ""},
+		{"key": "direct_session_id", "value": ""},
+		{"key": "document_id", "value": ""},
+		{"key": "first_tool_name", "value": ""},
+		{"key": "custom_template_id", "value": ""},
+		{"key": "custom_section_id", "value": ""},
+		{"key": "model_config_name", "value": ""}
+	]
+}

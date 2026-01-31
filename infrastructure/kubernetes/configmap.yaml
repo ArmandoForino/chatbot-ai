@@ -1,0 +1,86 @@
+# ==============================================
+# Kubernetes - ConfigMap
+# ==============================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: chatbotai-config
+  namespace: chatbotai-langchain
+data:
+  # Environment
+  ENVIRONMENT: "production"
+  LOG_LEVEL: "INFO"
+  JSON_LOGS: "true"
+
+  # Redis
+  REDIS_HOST: "redis-service"
+  REDIS_PORT: "6379"
+  REDIS_DB: "0"
+  REDIS_MAX_CONNECTIONS: "50"
+
+  # PostgreSQL
+  POSTGRES_HOST: "postgres-service"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "chatbotai"
+  POSTGRES_USER: "postgres"
+  POSTGRES_POOL_SIZE: "20"
+
+  # Qdrant
+  QDRANT_HOST: "qdrant-service"
+  QDRANT_PORT: "6333"
+  QDRANT_COLLECTION_NAME: "chatbot_knowledge"
+
+  # Ollama (external)
+  OLLAMA_BASE_URL: "http://host.docker.internal:11434"
+  OLLAMA_MODEL: "llama3.1:8b"
+  OLLAMA_FALLBACK_MODEL: "mistral:7b"
+  OLLAMA_TEMPERATURE: "0.7"
+  OLLAMA_NUM_CTX: "8192"
+
+  # Service Ports
+  GATEWAY_PORT: "8000"
+  CHATBOT_CORE_PORT: "8001"
+  MCP_SERVER_PORT: "8002"
+  PROMPT_BUILDER_PORT: "8003"
+  KNOWLEDGE_BASE_PORT: "8004"
+  SESSION_MANAGER_PORT: "8005"
+
+  # Service URLs (internal)
+  CHATBOT_CORE_URL: "http://chatbot-core:8001"
+  MCP_SERVER_URL: "http://mcp-server:8002"
+  PROMPT_BUILDER_URL: "http://prompt-builder:8003"
+  KNOWLEDGE_BASE_URL: "http://knowledge-base:8004"
+  SESSION_MANAGER_URL: "http://session-manager:8005"
+
+  # Gateway
+  CORS_ENABLED: "true"
+  CORS_ALLOW_ORIGINS: '["*"]'
+  ENABLE_AUTHENTICATION: "true"
+  RATE_LIMIT_ENABLED: "true"
+  RATE_LIMIT_PER_USER_REQUESTS: "100"
+  RATE_LIMIT_GLOBAL_REQUESTS: "1000"
+
+  # Session Manager
+  DEFAULT_SESSION_TTL: "7200"
+  MAX_SESSION_TTL: "86400"
+  CLEANUP_INTERVAL_SECONDS: "300"
+
+  # Prompt Builder
+  PROMPT_CACHE_TTL: "1800"
+  ENABLE_PROMPT_VERSIONING: "true"
+
+  # MCP Server
+  TOOL_TIMEOUT_SECONDS: "30"
+  MAX_RETRY_ATTEMPTS: "3"
+  CIRCUIT_BREAKER_ENABLED: "true"
+
+  # Knowledge Base
+  EMBEDDING_MODEL: "sentence-transformers/all-MiniLM-L6-v2"
+  EMBEDDING_DIMENSION: "384"
+  CHUNK_SIZE: "512"
+  CHUNK_OVERLAP: "50"
+
+  # Monitoring
+  ENABLE_METRICS: "true"
+  METRICS_PORT: "9090"

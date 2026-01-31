@@ -1,0 +1,748 @@
+{
+	"info": {
+		"_postman_id": "rickandmorty-integration-test",
+		"name": "Rick and Morty - RAG + MCP Integration",
+		"description": "Test completo dell'integrazione RAG + MCP usando l'API Rick and Morty come esempio pratico",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"version": "2.0.0"
+	},
+	"item": [
+		{
+			"name": "1. Setup",
+			"description": "Setup iniziale per i test Rick & Morty",
+			"item": [
+				{
+					"name": "Login",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 200) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('access_token', data.access_token);",
+								"    console.log('✓ Access token saved');",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+						},
+						"url": "{{gateway_url}}/auth/login"
+					}
+				},
+				{
+					"name": "Create R&M Session",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 201 || pm.response.code === 200) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('session_id', data.session_id);",
+								"    console.log('✓ Session ID:', data.session_id);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"user_id\": \"rickmorty_tester\"\n}"
+						},
+						"url": "{{gateway_url}}/api/sessions"
+					}
+				},
+				{
+					"name": "Upload R&M Knowledge Base Document",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 201 || pm.response.code === 200) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('document_id', data.document_id);",
+								"    console.log('✓ Document ID:', data.document_id);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Rick and Morty - Informazioni Serie\",\n  \"content\": \"Rick Sanchez è uno scienziato brillante ma cinico e alcolizzato che si trasferisce dalla famiglia di sua figlia Beth. Rick è il nonno di Morty Smith, un adolescente nervoso e facilmente influenzabile, e di Summer Smith, sua sorella maggiore.\\n\\nBeth Smith è una cardiochirurga per cavalli che lotta con i problemi di abbandono causati dal padre Rick durante la sua infanzia. Jerry Smith è il marito di Beth, un pubblicitario insicuro che spesso entra in conflitto con Rick.\\n\\nLa serie segue le avventure interdimensionali folli e pericolose di Rick e Morty attraverso universi paralleli, esplorando temi filosofici complessi con umorismo dark e riferimenti alla fantascienza.\",\n  \"metadata\": {\n    \"category\": \"entertainment\",\n    \"source\": \"rick_and_morty\",\n    \"language\": \"it\"\n  }\n}"
+						},
+						"url": "{{knowledge_base_url}}/api/documents"
+					}
+				},
+				{
+					"name": "Create Rick & Morty Template",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 201 || pm.response.code === 200) {",
+								"    var data = pm.response.json();",
+								"    pm.collectionVariables.set('template_id', data.template_id);",
+								"    console.log('✓ Template ID:', data.template_id);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"template_id\": \"rickmorty_assistant\",\n  \"name\": \"Rick & Morty Assistant\",\n  \"description\": \"Assistente Rick and Morty con RAG - risposte solo da knowledge base\",\n  \"is_system\": false,\n  \"sections\": [\n    {\n      \"name\": \"system\",\n      \"type\": \"system\",\n      \"priority\": 100,\n      \"content\": \"Sei un assistente esperto di Rick and Morty. Rispondi sempre in italiano.\"\n    },\n    {\n      \"name\": \"rag\",\n      \"type\": \"context\",\n      \"priority\": 95,\n      \"content\": \"## CONTESTO DALLA KNOWLEDGE BASE\\n\\n⚠️ **REGOLE DI GROUNDING:**\\n- Rispondi ESCLUSIVAMENTE usando le informazioni fornite nel contesto\\n- NON usare conoscenze esterne o generali\\n- Se l'informazione richiesta NON è presente nel contesto, rispondi: \\\"Questa informazione non è disponibile nella mia knowledge base.\\\"\\n- NON inventare dettagli, citazioni o fatti non presenti nel contesto\\n\\n### Documenti recuperati (UNICA FONTE DI VERITÀ):\"\n    },\n    {\n      \"name\": \"history\",\n      \"type\": \"history\",\n      \"priority\": 80,\n      \"content\": \"# CRONOLOGIA CONVERSAZIONE\"\n    },\n    {\n      \"name\": \"user\",\n      \"type\": \"human\",\n      \"priority\": 70,\n      \"content\": \"# RICHIESTA UTENTE\"\n    }\n  ],\n  \"metadata\": {\n    \"grounded\": true,\n    \"rag_only\": true\n  }\n}"
+						},
+						"url": "{{prompt_builder_url}}/templates"
+					}
+				},
+				{
+					"name": "Update Rick & Morty Template - Add Tools",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 200) {",
+								"    console.log('✓ Template updated with MCP tools support');",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "PATCH",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"description\": \"Assistente Rick and Morty con RAG e MCP Tools\",\n  \"sections\": [\n    {\n      \"name\": \"system\",\n      \"type\": \"system\",\n      \"priority\": 100,\n      \"content\": \"Sei un assistente esperto di Rick and Morty. Rispondi sempre in italiano.\"\n    },\n    {\n      \"name\": \"tools\",\n      \"type\": \"system\",\n      \"priority\": 96,\n      \"content\": \"## STRUMENTI DISPONIBILI\\n\\nHai accesso ai seguenti tool per recuperare dati dall'API Rick and Morty:\\n\\n- **search_rickandmorty_characters**: Cerca personaggi per nome\\n- **get_rickandmorty_character**: Ottieni dettagli di un personaggio per ID\\n- **get_rickandmorty_location**: Ottieni dettagli di una location per ID\\n- **get_rickandmorty_episode**: Ottieni dettagli di un episodio per ID\\n\\nUsa questi tool SOLO se l'informazione richiesta NON è presente nel contesto.\"\n    },\n    {\n      \"name\": \"rag\",\n      \"type\": \"context\",\n      \"priority\": 95,\n      \"content\": \"## CONTESTO DALLA KNOWLEDGE BASE\\n\\n⚠️ **REGOLE DI GROUNDING:**\\n- Rispondi PRIMA usando le informazioni fornite nel contesto\\n- NON usare conoscenze esterne o generali\\n- Se l'informazione richiesta NON è presente nel contesto, USA I TOOL disponibili\\n- NON inventare dettagli, citazioni o fatti non presenti\\n\\n### Documenti recuperati (FONTE PRIORITARIA):\"\n    },\n    {\n      \"name\": \"history\",\n      \"type\": \"history\",\n      \"priority\": 80,\n      \"content\": \"# CRONOLOGIA CONVERSAZIONE\"\n    },\n    {\n      \"name\": \"user\",\n      \"type\": \"human\",\n      \"priority\": 70,\n      \"content\": \"# RICHIESTA UTENTE\"\n    }\n  ],\n  \"metadata\": {\n    \"grounded\": true,\n    \"rag_only\": false,\n    \"tools_enabled\": true\n  }\n}"
+						},
+						"url": "{{prompt_builder_url}}/templates/rickmorty_assistant"
+					}
+				}
+			]
+		},
+		{
+			"name": "2. Verify MCP Tools",
+			"description": "Verifica disponibilità dei tool Rick & Morty",
+			"item": [
+				{
+					"name": "List All Rick & Morty Tools",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"if (pm.response.code === 200) {",
+								"    var data = pm.response.json();",
+								"    console.log('Total R&M tools:', data.total);",
+								"    if (data.tools && data.tools.length > 0) {",
+								"        console.log('Tools:', data.tools.map(t => t.name).join(', '));",
+								"        pm.collectionVariables.set('first_tool_id', data.tools[0].tool_id);",
+								"    }",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{mcp_server_url}}/tools?category=rickandmorty&enabled_only=true",
+							"host": ["{{mcp_server_url}}"],
+							"path": ["tools"],
+							"query": [
+								{"key": "category", "value": "rickandmorty"},
+								{"key": "enabled_only", "value": "true"}
+							]
+						}
+					}
+				},
+				{
+					"name": "Execute - Search Rick Sanchez",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Search results:', data.result ? data.result.length : 0);",
+								"",
+								"pm.test('Tool executed successfully', function() {",
+								"    pm.expect(data.success).to.be.true;",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"tool_name\": \"search_rickandmorty_characters\",\n  \"parameters\": {\n    \"name\": \"Rick Sanchez\"\n  }\n}"
+						},
+						"url": "{{mcp_server_url}}/execute"
+					}
+				},
+				{
+					"name": "Execute - Get Character by ID",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"tool_name\": \"get_rickandmorty_character\",\n  \"parameters\": {\n    \"id\": 1\n  }\n}"
+						},
+						"url": "{{mcp_server_url}}/execute"
+					}
+				},
+				{
+					"name": "Execute - Get Location",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"tool_name\": \"get_rickandmorty_location\",\n  \"parameters\": {\n    \"id\": 1\n  }\n}"
+						},
+						"url": "{{mcp_server_url}}/execute"
+					}
+				},
+				{
+					"name": "Execute - Get Episode",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"tool_name\": \"get_rickandmorty_episode\",\n  \"parameters\": {\n    \"id\": 1\n  }\n}"
+						},
+						"url": "{{mcp_server_url}}/execute"
+					}
+				}
+			]
+		},
+		{
+			"name": "3. Test RAG Only",
+			"description": "Test usando solo RAG (knowledge base)",
+			"item": [
+				{
+					"name": "Verify R&M Document in KB",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Results found:', data.results ? data.results.length : 0);",
+								"",
+								"pm.test('Document found in KB', function() {",
+								"    pm.expect(data.results.length).to.be.above(0);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"query\": \"Rick Sanchez\",\n  \"limit\": 3,\n  \"score_threshold\": 0.3\n}"
+						},
+						"url": "{{knowledge_base_url}}/api/search"
+					}
+				},
+				{
+					"name": "Chat - Chi è Rick Sanchez?",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('RAG was used', function() {",
+								"    pm.expect(data.rag_used).to.be.true;",
+								"});",
+								"",
+								"pm.test('Tools were NOT used', function() {",
+								"    pm.expect(data.tools_used.length).to.equal(0);",
+								"});",
+								"",
+								"console.log('RAG sources:', data.rag_sources ? data.rag_sources.length : 0);"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Chi è Rick Sanchez?\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": false,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - Famiglia di Rick",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Parlami della famiglia di Rick\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": false,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				}
+			]
+		},
+		{
+			"name": "4. Test MCP Only",
+			"description": "Test usando solo MCP tools",
+			"item": [
+				{
+					"name": "Chat - Cerca Rick nell'API",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('Tools were used', function() {",
+								"    pm.expect(data.tools_used.length).to.be.above(0);",
+								"});",
+								"",
+								"pm.test('RAG was NOT used', function() {",
+								"    pm.expect(data.rag_used).to.be.false;",
+								"});",
+								"",
+								"console.log('Tools used:', data.tools_used.map(t => t.tool_name).join(', '));"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca il personaggio Rick Sanchez nell'API\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": false,\n  \"enable_tools\": true\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - Dettagli Character ID 1",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Ottieni i dettagli del personaggio con ID 1\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": false,\n  \"enable_tools\": true\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - Info Episodio 1",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Dammi informazioni sull'episodio 1\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": false,\n  \"enable_tools\": true\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				}
+			]
+		},
+		{
+			"name": "5. Test RAG + MCP Combined",
+			"description": "Test usando sia RAG che MCP insieme",
+			"item": [
+				{
+					"name": "Chat - Rick: Info Base + API",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('RAG was used', function() {",
+								"    pm.expect(data.rag_used).to.be.true;",
+								"});",
+								"",
+								"pm.test('Tools were used', function() {",
+								"    pm.expect(data.tools_used.length).to.be.above(0);",
+								"});",
+								"",
+								"console.log('RAG sources:', data.rag_sources.length);",
+								"console.log('Tools used:', data.tools_used.length);"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Chi è Rick Sanchez e quali sono i suoi dettagli completi?\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - Morty: Contesto + API",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Parlami di Morty Smith e cerca informazioni aggiornate su di lui\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - Beth: Lavoro + Profilo",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Che lavoro fa Beth Smith? Cerca anche il suo profilo completo\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				}
+			]
+		},
+		{
+			"name": "6. Strict Mode Tests",
+			"description": "Test controlli strict mode",
+			"item": [
+				{
+					"name": "Test - RAG Required (Success)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('Request was not blocked', function() {",
+								"    pm.expect(data.blocked).to.not.exist;",
+								"});",
+								"",
+								"pm.test('RAG was used', function() {",
+								"    pm.expect(data.rag_used).to.be.true;",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Chi è Rick Sanchez?\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": false,\n  \"require_rag_match\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - RAG Required (Blocked)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('Request was blocked', function() {",
+								"    pm.expect(data.blocked).to.be.true;",
+								"});",
+								"",
+								"pm.test('Blocked reason is no_rag_match', function() {",
+								"    pm.expect(data.blocked_reason).to.equal('no_rag_match');",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Parlami di calcio e sport\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": false,\n  \"require_rag_match\": true,\n  \"rag_relevance_threshold\": 0.6\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - MCP Required (Success)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('Request was not blocked', function() {",
+								"    pm.expect(data.blocked).to.not.exist;",
+								"});",
+								"",
+								"pm.test('Tools were used', function() {",
+								"    pm.expect(data.tools_used.length).to.be.above(0);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca il personaggio Rick nell'API\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": false,\n  \"enable_tools\": true,\n  \"require_mcp_usage\": true\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - MCP Required (Blocked)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('Request was blocked', function() {",
+								"    pm.expect(data.blocked).to.be.true;",
+								"});",
+								"",
+								"pm.test('No tools were used', function() {",
+								"    pm.expect(data.tools_used.length).to.equal(0);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Fammi una battuta divertente\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": false,\n  \"enable_tools\": true,\n  \"require_mcp_usage\": true\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - Strict Mode (Both Required - Success)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('Request was not blocked', function() {",
+								"    pm.expect(data.blocked).to.not.exist;",
+								"});",
+								"",
+								"pm.test('RAG was used', function() {",
+								"    pm.expect(data.rag_used).to.be.true;",
+								"});",
+								"",
+								"pm.test('Tools were used', function() {",
+								"    pm.expect(data.tools_used.length).to.be.above(0);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Cerca informazioni su Rick Sanchez sia nella knowledge base che nell'API\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"strict_mode\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Test - Strict Mode (Blocked - No RAG)",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('Request was blocked', function() {",
+								"    pm.expect(data.blocked).to.be.true;",
+								"});",
+								"",
+								"pm.test('Blocked at RAG check', function() {",
+								"    pm.expect(data.blocked_reason).to.equal('no_rag_match');",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Parlami di politica italiana\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"strict_mode\": true,\n  \"rag_relevance_threshold\": 0.6\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				}
+			]
+		},
+		{
+			"name": "7. Direct API Tests",
+			"description": "Test diretti alla Rick and Morty API (senza chatbot)",
+			"item": [
+				{
+					"name": "API - Get All Characters",
+					"request": {
+						"method": "GET",
+						"url": "https://rickandmortyapi.com/api/character"
+					}
+				},
+				{
+					"name": "API - Get Rick Sanchez (ID 1)",
+					"request": {
+						"method": "GET",
+						"url": "https://rickandmortyapi.com/api/character/1"
+					}
+				},
+				{
+					"name": "API - Search by Name",
+					"request": {
+						"method": "GET",
+						"url": "https://rickandmortyapi.com/api/character/?name=Rick"
+					}
+				},
+				{
+					"name": "API - Get Location 1 (Earth)",
+					"request": {
+						"method": "GET",
+						"url": "https://rickandmortyapi.com/api/location/1"
+					}
+				},
+				{
+					"name": "API - Get Episode 1 (Pilot)",
+					"request": {
+						"method": "GET",
+						"url": "https://rickandmortyapi.com/api/episode/1"
+					}
+				}
+			]
+		},
+		{
+			"name": "8. Verification",
+			"description": "Verifica risultati e stato dei test",
+			"item": [
+				{
+					"name": "Get Session History",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "GET",
+						"url": "{{gateway_url}}/api/sessions/{{session_id}}/history"
+					}
+				},
+				{
+					"name": "Get R&M Document",
+					"request": {
+						"method": "GET",
+						"url": "{{knowledge_base_url}}/api/documents/{{document_id}}"
+					}
+				},
+				{
+					"name": "Get R&M Template",
+					"request": {
+						"method": "GET",
+						"url": "{{prompt_builder_url}}/templates/{{template_id}}"
+					}
+				}
+			]
+		},
+		{
+			"name": "9. Cleanup",
+			"description": "Pulizia risorse Rick & Morty",
+			"item": [
+				{
+					"name": "Delete Session",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "DELETE",
+						"url": "{{gateway_url}}/api/sessions/{{session_id}}"
+					}
+				},
+				{
+					"name": "Delete R&M Document",
+					"request": {
+						"method": "DELETE",
+						"url": "{{knowledge_base_url}}/api/documents/{{document_id}}"
+					}
+				},
+				{
+					"name": "Delete R&M Template",
+					"request": {
+						"method": "DELETE",
+						"url": "{{prompt_builder_url}}/templates/{{template_id}}"
+					}
+				}
+			]
+		}
+	],
+	"variable": [
+		{"key": "gateway_url", "value": "http://localhost:8000"},
+		{"key": "chatbot_core_url", "value": "http://localhost:8001"},
+		{"key": "mcp_server_url", "value": "http://localhost:8002"},
+		{"key": "prompt_builder_url", "value": "http://localhost:8003"},
+		{"key": "knowledge_base_url", "value": "http://localhost:8004"},
+		{"key": "session_manager_url", "value": "http://localhost:8005"},
+		{"key": "model_config_url", "value": "http://localhost:8006"},
+		{"key": "model_name", "value": ""},
+		{"key": "access_token", "value": ""},
+		{"key": "session_id", "value": ""},
+		{"key": "document_id", "value": ""},
+		{"key": "template_id", "value": ""},
+		{"key": "first_tool_id", "value": ""}
+	]
+}

@@ -1,0 +1,192 @@
+# ==============================================
+# Kubernetes - Ingress Configuration
+# ==============================================
+# LangChain Implementation
+# Requires an Ingress Controller (e.g., nginx-ingress, traefik)
+#
+# To install nginx-ingress:
+#   helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
+#   helm install nginx-ingress ingress-nginx/ingress-nginx
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: chatbot-ingress
+  namespace: chatbotai-langchain
+  labels:
+    app: ingress
+    version: "2.0"
+  annotations:
+    # Nginx Ingress annotations
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+
+    # Rate limiting (optional, Gateway service already provides rate limiting)
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
+
+    # CORS (optional, Gateway service already provides CORS)
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "Authorization, Content-Type, X-Request-ID"
+    nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
+
+    # Timeouts
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+
+    # Request body size
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+
+    # Cert Manager for TLS (if using cert-manager)
+    # cert-manager.io/cluster-issuer: "letsencrypt-prod"
+
+spec:
+  ingressClassName: nginx
+
+  # TLS Configuration
+  # Uncomment and configure when you have a domain
+  # tls:
+  #   - hosts:
+  #       - chatbot-langchain.your-domain.com
+  #       - api-langchain.your-domain.com
+  #     secretName: chatbot-langchain-tls-cert
+
+  rules:
+    # Main domain - Gateway Service (all traffic goes through Gateway)
+    - host: chatbot-langchain.your-domain.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  number: 8000
+
+    # API subdomain - Gateway Service with optional direct service access
+    - host: api-langchain.your-domain.com
+      http:
+        paths:
+          # All API requests go through Gateway (recommended)
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  number: 8000
+
+          # Direct access to services (optional, for debugging/admin)
+          # Remove in production for security
+          - path: /core
+            pathType: Prefix
+            backend:
+              service:
+                name: chatbot-core
+                port:
+                  number: 8001
+
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: mcp-server
+                port:
+                  number: 8002
+
+          - path: /prompts
+            pathType: Prefix
+            backend:
+              service:
+                name: prompt-builder
+                port:
+                  number: 8003
+
+          - path: /knowledge
+            pathType: Prefix
+            backend:
+              service:
+                name: knowledge-base
+                port:
+                  number: 8004
+
+          - path: /sessions
+            pathType: Prefix
+            backend:
+              service:
+                name: session-manager
+                port:
+                  number: 8005
+
+---
+# Alternative: Simple Ingress for local development (without hostname)
+# Use this for local testing with minikube or kind
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: chatbot-ingress-local
+  namespace: chatbotai-langchain
+  labels:
+    app: ingress
+    version: "2.0"
+    environment: "local"
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          # Gateway
+          - path: /api(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  number: 8000
+
+          # Direct service access (for development)
+          - path: /core(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: chatbot-core
+                port:
+                  number: 8001
+
+          - path: /mcp(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: mcp-server
+                port:
+                  number: 8002
+
+          - path: /prompts(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: prompt-builder
+                port:
+                  number: 8003
+
+          - path: /knowledge(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: knowledge-base
+                port:
+                  number: 8004
+
+          - path: /sessions(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: session-manager
+                port:
+                  number: 8005

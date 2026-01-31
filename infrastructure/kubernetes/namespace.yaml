@@ -1,0 +1,12 @@
+# ==============================================
+# Kubernetes - Namespace
+# ==============================================
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chatbotai-langchain
+  labels:
+    name: chatbotai-langchain
+    environment: production
+    version: "2.0"

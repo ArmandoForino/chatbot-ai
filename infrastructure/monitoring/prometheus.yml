@@ -1,0 +1,105 @@
+# ==============================================
+# PROMETHEUS CONFIGURATION
+# ==============================================
+
+global:
+  scrape_interval: 15s       # Frequenza scraping metriche
+  evaluation_interval: 15s   # Frequenza valutazione regole
+  external_labels:
+    cluster: 'chatbotai-langchain'
+    environment: 'production'
+
+# Alertmanager configuration (opzionale)
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets:
+#           - alertmanager:9093
+
+# Rule files (per alert rules)
+# rule_files:
+#   - "alert_rules.yml"
+
+# Scrape configurations
+scrape_configs:
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Gateway Service
+  - job_name: 'gateway'
+    static_configs:
+      - targets: ['gateway:9090']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # Chatbot Core Service
+  - job_name: 'chatbot-core'
+    static_configs:
+      - targets: ['chatbot-core:9090']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # MCP Server Service
+  - job_name: 'mcp-server'
+    static_configs:
+      - targets: ['mcp-server:9090']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # Prompt Builder Service
+  - job_name: 'prompt-builder'
+    static_configs:
+      - targets: ['prompt-builder:9090']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # Knowledge Base Service
+  - job_name: 'knowledge-base'
+    static_configs:
+      - targets: ['knowledge-base:9090']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # Session Manager Service
+  - job_name: 'session-manager'
+    static_configs:
+      - targets: ['session-manager:9090']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # Redis Exporter (opzionale - richiede redis-exporter)
+  # - job_name: 'redis'
+  #   static_configs:
+  #     - targets: ['redis-exporter:9121']
+
+  # PostgreSQL Exporter (opzionale - richiede postgres-exporter)
+  # - job_name: 'postgres'
+  #   static_configs:
+  #     - targets: ['postgres-exporter:9187']
+
+# ==============================================
+# NOTES
+# ==============================================
+#
+# Ogni servizio espone metriche su:
+#   http://<service>:9090/metrics
+#
+# Prometheus UI disponibile su:
+#   http://localhost:9091
+#
+# Query examples:
+#   - Request rate: rate(requests_total[5m])
+#   - Error rate: rate(request_errors_total[5m])
+#   - Latency P95: histogram_quantile(0.95, request_duration_seconds_bucket)
+#   - Active sessions: active_sessions
+#   - LLM requests: rate(llm_requests_total[5m])
+#   - Tool calls: rate(tool_calls_total[5m])
+#   - Cache hit rate: rate(cache_hits_total[5m]) / (rate(cache_hits_total[5m]) + rate(cache_misses_total[5m]))

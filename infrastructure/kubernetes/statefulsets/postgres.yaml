@@ -1,0 +1,232 @@
+# ==============================================
+# Kubernetes - PostgreSQL StatefulSet
+# ==============================================
+# LangChain Implementation
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: chatbotai-langchain
+  labels:
+    app: postgres
+    version: "2.0"
+spec:
+  type: ClusterIP
+  clusterIP: None  # Headless service for StatefulSet
+  ports:
+    - port: 5432
+      targetPort: 5432
+      name: postgres
+  selector:
+    app: postgres
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: chatbotai-langchain
+  labels:
+    app: postgres
+    version: "2.0"
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+        version: "2.0"
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15-alpine
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            - name: POSTGRES_DB
+              value: "chatbot_db"
+            - name: POSTGRES_USER
+              value: "chatbot_user"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: chatbotai-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: postgres-storage
+              mountPath: /var/lib/postgresql/data
+            - name: postgres-init
+              mountPath: /docker-entrypoint-initdb.d
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "2000m"
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - chatbot_user
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - chatbot_user
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+      volumes:
+        - name: postgres-init
+          configMap:
+            name: postgres-init-script
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 20Gi
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init-script
+  namespace: chatbotai-langchain
+data:
+  init.sql: |
+    -- Database initialization script for ChatbotAI LangChain
+    -- This matches infrastructure/postgres/init.sql
+
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+    CREATE EXTENSION IF NOT EXISTS "pg_trgm";
+
+    -- Users table (for Gateway auth)
+    CREATE TABLE IF NOT EXISTS users (
+        user_id VARCHAR(255) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+        username VARCHAR(255) NOT NULL UNIQUE,
+        password_hash VARCHAR(255) NOT NULL,
+        email VARCHAR(255) UNIQUE,
+        role VARCHAR(50) DEFAULT 'user',
+        is_active BOOLEAN DEFAULT true,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_login_at TIMESTAMP
+    );
+
+    CREATE INDEX idx_users_username ON users(username);
+    CREATE INDEX idx_users_email ON users(email);
+
+    -- Refresh tokens table
+    CREATE TABLE IF NOT EXISTS refresh_tokens (
+        token_id VARCHAR(255) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+        user_id VARCHAR(255) REFERENCES users(user_id) ON DELETE CASCADE,
+        token_hash VARCHAR(255) NOT NULL,
+        expires_at TIMESTAMP NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX idx_refresh_tokens_user ON refresh_tokens(user_id);
+    CREATE INDEX idx_refresh_tokens_expires ON refresh_tokens(expires_at);
+
+    -- Sessions table
+    CREATE TABLE IF NOT EXISTS sessions (
+        session_id VARCHAR(255) PRIMARY KEY,
+        user_id VARCHAR(255),
+        title VARCHAR(500),
+        status VARCHAR(50) DEFAULT 'active',
+        metadata JSONB DEFAULT '{}',
+        message_count INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_activity_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX idx_sessions_user ON sessions(user_id);
+    CREATE INDEX idx_sessions_status ON sessions(status);
+    CREATE INDEX idx_sessions_last_activity ON sessions(last_activity_at DESC);
+
+    -- Messages table
+    CREATE TABLE IF NOT EXISTS messages (
+        message_id VARCHAR(255) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+        session_id VARCHAR(255) REFERENCES sessions(session_id) ON DELETE CASCADE,
+        role VARCHAR(50) NOT NULL,
+        content TEXT NOT NULL,
+        metadata JSONB DEFAULT '{}',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX idx_messages_session ON messages(session_id);
+    CREATE INDEX idx_messages_created ON messages(created_at);
+
+    -- Prompt templates table
+    CREATE TABLE IF NOT EXISTS prompt_templates (
+        template_id VARCHAR(255) PRIMARY KEY,
+        name VARCHAR(255) NOT NULL UNIQUE,
+        description TEXT,
+        is_system BOOLEAN DEFAULT false,
+        sections JSONB DEFAULT '[]',
+        metadata JSONB DEFAULT '{}',
+        version INTEGER DEFAULT 1,
+        is_active BOOLEAN DEFAULT true,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX idx_templates_name ON prompt_templates(name);
+    CREATE INDEX idx_templates_system ON prompt_templates(is_system);
+    CREATE INDEX idx_templates_active ON prompt_templates(is_active);
+
+    -- MCP tools table
+    CREATE TABLE IF NOT EXISTS mcp_tools (
+        tool_id VARCHAR(255) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+        name VARCHAR(255) NOT NULL UNIQUE,
+        description TEXT NOT NULL,
+        handler VARCHAR(255) NOT NULL,
+        parameters JSONB DEFAULT '[]',
+        is_active BOOLEAN DEFAULT true,
+        execution_count INTEGER DEFAULT 0,
+        last_executed_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX idx_tools_name ON mcp_tools(name);
+    CREATE INDEX idx_tools_active ON mcp_tools(is_active);
+
+    -- Knowledge documents table
+    CREATE TABLE IF NOT EXISTS knowledge_documents (
+        document_id VARCHAR(255) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+        title VARCHAR(500) NOT NULL,
+        content TEXT NOT NULL,
+        document_type VARCHAR(50) NOT NULL,
+        status VARCHAR(50) NOT NULL DEFAULT 'pending',
+        source VARCHAR(500),
+        tags TEXT[] DEFAULT '{}',
+        metadata JSONB DEFAULT '{}',
+        chunk_count INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        indexed_at TIMESTAMP
+    );
+
+    CREATE INDEX idx_documents_status ON knowledge_documents(status);
+    CREATE INDEX idx_documents_type ON knowledge_documents(document_type);
+    CREATE INDEX idx_documents_tags ON knowledge_documents USING GIN(tags);
+    CREATE INDEX idx_documents_created ON knowledge_documents(created_at DESC);

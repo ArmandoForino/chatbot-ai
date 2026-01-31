@@ -1,0 +1,89 @@
+# ==============================================
+# Chatbot Core Service Deployment
+# ==============================================
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: chatbot-core
+  namespace: chatbotai-langchain
+  labels:
+    app: chatbot-core
+    version: "2.0"
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8001
+      targetPort: 8001
+      name: http
+    - port: 9090
+      targetPort: 9090
+      name: metrics
+  selector:
+    app: chatbot-core
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chatbot-core
+  namespace: chatbotai-langchain
+  labels:
+    app: chatbot-core
+    version: "2.0"
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: chatbot-core
+  template:
+    metadata:
+      labels:
+        app: chatbot-core
+        version: "2.0"
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: chatbot-core
+          image: chatbot-core:langchain-latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8001
+              name: http
+            - containerPort: 9090
+              name: metrics
+          envFrom:
+            - configMapRef:
+                name: chatbotai-config
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: chatbotai-secrets
+                  key: POSTGRES_PASSWORD
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "2000m"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 45
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
