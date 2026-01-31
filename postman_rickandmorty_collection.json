@@ -310,6 +310,40 @@
 						},
 						"url": "{{gateway_url}}/api/chat"
 					}
+				},
+				{
+					"name": "Chat - RAG with Classification",
+					"description": "Test RAG con classificazione prompt per migliorare la ricerca semantica",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('RAG was used', function() {",
+								"    pm.expect(data.rag_used).to.be.true;",
+								"});",
+								"",
+								"console.log('Classification used:', data.classification_used);",
+								"if (data.classification_result) {",
+								"    console.log('Original:', data.classification_result.original_prompt);",
+								"    console.log('Reformulated:', data.classification_result.reformulated_prompt);",
+								"    console.log('Keywords:', data.classification_result.keywords.join(', '));",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Mi puoi dire chi sono i personaggi principali della serie?\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": false,\n  \"enable_classification\": true,\n  \"rag_relevance_threshold\": 0.4\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
 				}
 			]
 		},
@@ -436,6 +470,40 @@
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Che lavoro fa Beth Smith? Cerca anche il suo profilo completo\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
+					"name": "Chat - RAG + MCP + Classification",
+					"description": "Test completo con RAG, MCP e classificazione prompt",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"",
+								"pm.test('RAG was used', function() {",
+								"    pm.expect(data.rag_used).to.be.true;",
+								"});",
+								"",
+								"console.log('Classification used:', data.classification_used);",
+								"console.log('Tools used:', data.tools_used.length);",
+								"if (data.classification_result) {",
+								"    console.log('Reformulated:', data.classification_result.reformulated_prompt);",
+								"    console.log('Query type:', data.classification_result.query_type);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Vorrei sapere tutto su Jerry Smith, sia dalla documentazione che dall'API\",\n  \"template_id\": \"{{template_id}}\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_rag\": true,\n  \"enable_tools\": true,\n  \"enable_classification\": true,\n  \"rag_relevance_threshold\": 0.4\n}"
 						},
 						"url": "{{gateway_url}}/api/chat"
 					}
@@ -738,6 +806,7 @@
 		{"key": "knowledge_base_url", "value": "http://localhost:8004"},
 		{"key": "session_manager_url", "value": "http://localhost:8005"},
 		{"key": "model_config_url", "value": "http://localhost:8006"},
+		{"key": "prompt_classifier_url", "value": "http://localhost:8007"},
 		{"key": "model_name", "value": ""},
 		{"key": "access_token", "value": ""},
 		{"key": "session_id", "value": ""},

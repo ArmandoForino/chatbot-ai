@@ -17,6 +17,7 @@ from clients.prompt_client import PromptClient
 from clients.knowledge_client import KnowledgeClient
 from clients.mcp_client import MCPClient
 from clients.model_config_client import ModelConfigClient
+from clients.prompt_classifier_client import PromptClassifierClient
 from config import config
 from models import ToolCall
 from shared.utils.id_generator import generate_session_id, generate_message_id
@@ -44,10 +45,12 @@ class ConversationOrchestrator:
             config.model_config_url,
             config.model_config_internal_token
         )
+        self.classifier_client = PromptClassifierClient(config.prompt_classifier_url)
         self._agent = None
         self._agent_no_tools = None
         self._tools: List[BaseTool] = []
         self._model_config: Optional[Dict[str, Any]] = None
+        self._classifier_available: bool = False  # Track if classifier has a model configured
 
     async def connect(self):
         """Initialize connections to services."""
@@ -58,6 +61,30 @@ class ConversationOrchestrator:
         await self.knowledge_client.connect()
         await self.mcp_client.connect()
         await self.model_config_client.connect()
+        await self.classifier_client.connect()
+
+        # Check if classifier has a model configured
+        try:
+            classifier_config = await self.classifier_client.get("/config")
+            if classifier_config and classifier_config.get("default_model"):
+                self._classifier_available = True
+                logger.info(
+                    "classifier_available",
+                    default_model=classifier_config.get("default_model")
+                )
+            else:
+                self._classifier_available = False
+                logger.warning(
+                    "classifier_not_configured",
+                    message="Prompt classifier has no default model configured, classification will be skipped"
+                )
+        except Exception as e:
+            self._classifier_available = False
+            logger.warning(
+                "classifier_check_failed",
+                error=str(e),
+                message="Could not verify classifier configuration, classification will be skipped"
+            )
 
         # Load model configuration (optional - if not found, chat will require explicit model_name)
         try:
@@ -116,6 +143,7 @@ class ConversationOrchestrator:
         await self.knowledge_client.close()
         await self.mcp_client.close()
         await self.model_config_client.close()
+        await self.classifier_client.close()
 
     async def process_message(
         self,
@@ -133,6 +161,7 @@ class ConversationOrchestrator:
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
         model_name: Optional[str] = None,
+        enable_classification: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """
         Process a user message.
@@ -152,6 +181,7 @@ class ConversationOrchestrator:
             temperature: LLM temperature (0.0-2.0)
             max_tokens: Maximum tokens to generate
             model_name: Name of model configuration to use (from model-config service)
+            enable_classification: Enable prompt classification for RAG optimization (default from config)
 
         Returns:
             Chat response with response text and metadata
@@ -228,6 +258,64 @@ class ConversationOrchestrator:
         # 2. Compile system prompt
         system_prompt = await self._get_system_prompt(enable_tools, template_id)
 
+        # 2.5. Prompt classification for RAG optimization
+        classification_used = False
+        classification_result = None
+        search_query = user_message  # Default: use original user message
+
+        # Use config default if enable_classification not specified
+        should_classify = enable_classification if enable_classification is not None else config.enable_classification_default
+
+        # Only attempt classification if classifier is available (has model configured)
+        if should_classify and enable_rag and not self._classifier_available:
+            logger.info(
+                "classification_skipped_no_model",
+                message="Classification requested but classifier has no model configured"
+            )
+
+        if should_classify and enable_rag and self._classifier_available:
+            try:
+                classification = await self.classifier_client.classify(
+                    prompt=user_message,
+                    model_name=model_name,
+                    include_classification=True,
+                    language="it",
+                    context=None,
+                )
+
+                # Check if classification succeeded (no error key)
+                if not classification.get("error"):
+                    classification_used = True
+                    classification_result = {
+                        "original_prompt": classification.get("original_prompt"),
+                        "reformulated_prompt": classification.get("reformulated_prompt"),
+                        "keywords": classification.get("keywords", []),
+                        "query_type": classification.get("query_type"),
+                        "confidence": classification.get("confidence"),
+                    }
+                    # Use reformulated prompt for RAG search
+                    search_query = classification.get("reformulated_prompt", user_message)
+
+                    logger.info(
+                        "prompt_classified",
+                        original=user_message[:100],
+                        reformulated=search_query[:100],
+                        keywords=classification.get("keywords", []),
+                        query_type=classification.get("query_type"),
+                    )
+                else:
+                    logger.warning(
+                        "classification_failed_fallback",
+                        error=classification.get("error"),
+                        using_original=True,
+                    )
+            except Exception as e:
+                logger.warning(
+                    "classification_error_fallback",
+                    error=str(e),
+                    using_original=True,
+                )
+
         # 3. RAG retrieval with proper threshold filtering at source
         rag_context = None
         sources = []
@@ -242,8 +330,9 @@ class ConversationOrchestrator:
             # Always use the provided/configured relevance_threshold for RAG filtering
             effective_threshold = relevance_threshold
 
+            # Use reformulated query if classification was used, otherwise original message
             rag_result = await self.knowledge_client.search(
-                query=user_message,
+                query=search_query,
                 k=max_rag_results,
                 score_threshold=effective_threshold
             )
@@ -447,7 +536,6 @@ class ConversationOrchestrator:
                     detail={
                         "error": "strict_mode_violation",
                         "reason": "no_mcp_tools_used",
-                        "message": "I cannot answer this question as it requires tools that I did not use.",
                         "tools_used_count": 0
                     }
                 )
@@ -483,6 +571,8 @@ class ConversationOrchestrator:
             "rag_sources": sources,
             "token_usage": token_usage,
             "context_used": bool(rag_context),
+            "classification_used": classification_used,
+            "classification_result": classification_result,
             "processing_time_ms": processing_time_ms,
             "duration_ms": processing_time_ms,  # Alias for backward compatibility
             "timestamp": datetime.utcnow(),

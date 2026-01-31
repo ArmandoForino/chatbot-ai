@@ -132,6 +132,7 @@ async def chat(
             temperature=chat_request.temperature,
             max_tokens=chat_request.max_tokens,
             model_name=chat_request.model_name,
+            enable_classification=chat_request.enable_classification,
         )
         return ChatResponse(**result)
     except HTTPException:
@@ -232,6 +233,12 @@ async def health_check():
         dependencies["model_config"] = {"status": "healthy"}
     except Exception as e:
         dependencies["model_config"] = {"status": "unhealthy", "error": str(e)}
+
+    try:
+        await orchestrator.classifier_client.health_check()
+        dependencies["prompt_classifier"] = {"status": "healthy"}
+    except Exception as e:
+        dependencies["prompt_classifier"] = {"status": "unhealthy", "error": str(e)}
 
     overall_status = "healthy"
     for dep in dependencies.values():

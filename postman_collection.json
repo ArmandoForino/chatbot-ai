@@ -161,6 +161,45 @@
 					}
 				},
 				{
+					"name": "Chat - RAG with Classification",
+					"description": "RAG search with prompt classification for better semantic search",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Response:', data.response);",
+								"console.log('Classification used:', data.classification_used);",
+								"if (data.classification_result) {",
+								"    console.log('Original prompt:', data.classification_result.original_prompt);",
+								"    console.log('Reformulated:', data.classification_result.reformulated_prompt);",
+								"    console.log('Keywords:', data.classification_result.keywords.join(', '));",
+								"    console.log('Query type:', data.classification_result.query_type);",
+								"}",
+								"",
+								"pm.test('Status code is 200', function() {",
+								"    pm.response.to.have.status(200);",
+								"});",
+								"",
+								"pm.test('Classification was used', function() {",
+								"    pm.expect(data.classification_used).to.be.true;",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Come funziona la macchina del caffè?\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_tools\": false,\n  \"enable_rag\": true,\n  \"enable_classification\": true,\n  \"rag_relevance_threshold\": 0.5\n}"
+						},
+						"url": "{{gateway_url}}/api/chat"
+					}
+				},
+				{
 					"name": "Chat - RAG + Tools Combined",
 					"request": {
 						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{access_token}}"}]},
@@ -861,6 +900,35 @@
 						},
 						"url": "{{chatbot_core_url}}/chat"
 					}
+				},
+				{
+					"name": "Chat Direct with Classification",
+					"description": "Direct chat with prompt classification enabled for RAG optimization",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Response:', data.response);",
+								"console.log('Classification used:', data.classification_used);",
+								"if (data.classification_result) {",
+								"    console.log('Reformulated:', data.classification_result.reformulated_prompt);",
+								"    console.log('Keywords:', data.classification_result.keywords);",
+								"    console.log('Query type:', data.classification_result.query_type);",
+								"}"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"message\": \"Quali sono le procedure per la manutenzione?\",\n  \"model_name\": \"{{model_name}}\",\n  \"enable_tools\": false,\n  \"enable_rag\": true,\n  \"enable_classification\": true,\n  \"rag_relevance_threshold\": 0.4\n}"
+						},
+						"url": "{{chatbot_core_url}}/chat"
+					}
 				}
 			]
 		},
@@ -1034,6 +1102,197 @@
 					}
 				}
 			]
+		},
+		{
+			"name": "9. Prompt Classifier",
+			"description": "Classificazione e riformulazione prompt per RAG",
+			"item": [
+				{
+					"name": "Prompt Classifier Health",
+					"request": {
+						"method": "GET",
+						"url": "{{prompt_classifier_url}}/health"
+					}
+				},
+				{
+					"name": "Get Classifier Config",
+					"description": "Ottiene la configurazione corrente del classifier",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Default model:', data.default_model);",
+								"console.log('Temperature:', data.temperature);",
+								"console.log('Max tokens:', data.max_tokens);",
+								"console.log('Available models:', data.available_models.join(', '));",
+								"",
+								"pm.test('Config returned', function() {",
+								"    pm.response.to.have.status(200);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "GET",
+						"url": "{{prompt_classifier_url}}/config"
+					}
+				},
+				{
+					"name": "Set Default Model",
+					"description": "Imposta il modello di default per la classificazione",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Updated default model:', data.default_model);",
+								"",
+								"pm.test('Config updated', function() {",
+								"    pm.response.to.have.status(200);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "PATCH",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"default_model\": \"default\"\n}"
+						},
+						"url": "{{prompt_classifier_url}}/config"
+					}
+				},
+				{
+					"name": "Update Classifier Settings",
+					"description": "Aggiorna modello, temperature e max_tokens",
+					"request": {
+						"method": "PATCH",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"default_model\": \"default\",\n  \"temperature\": 0.3,\n  \"max_tokens\": 256\n}"
+						},
+						"url": "{{prompt_classifier_url}}/config"
+					}
+				},
+				{
+					"name": "Classify Prompt - Italian",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Original:', data.original_prompt);",
+								"console.log('Reformulated:', data.reformulated_prompt);",
+								"console.log('Keywords:', data.keywords.join(', '));",
+								"console.log('Query type:', data.query_type);",
+								"console.log('Confidence:', data.confidence);",
+								"console.log('Processing time:', data.processing_time_ms, 'ms');",
+								"",
+								"pm.test('Status code is 200', function() {",
+								"    pm.response.to.have.status(200);",
+								"});",
+								"",
+								"pm.test('Reformulated prompt is returned', function() {",
+								"    pm.expect(data.reformulated_prompt).to.be.a('string');",
+								"    pm.expect(data.reformulated_prompt.length).to.be.above(0);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"prompt\": \"Come funziona la macchina del caffè?\",\n  \"include_classification\": true,\n  \"language\": \"it\"\n}"
+						},
+						"url": "{{prompt_classifier_url}}/classify"
+					}
+				},
+				{
+					"name": "Classify Prompt - English",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"prompt\": \"How do I reset my password?\",\n  \"include_classification\": true,\n  \"language\": \"en\"\n}"
+						},
+						"url": "{{prompt_classifier_url}}/classify"
+					}
+				},
+				{
+					"name": "Classify Prompt - With Context",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"prompt\": \"Come posso risolvere questo problema?\",\n  \"include_classification\": true,\n  \"language\": \"it\",\n  \"context\": \"L'utente sta cercando assistenza tecnica per un software di gestione documentale\"\n}"
+						},
+						"url": "{{prompt_classifier_url}}/classify"
+					}
+				},
+				{
+					"name": "Classify Prompt - Custom Model",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"prompt\": \"Qual è la differenza tra Python e JavaScript?\",\n  \"model_name\": \"default\",\n  \"include_classification\": true,\n  \"language\": \"it\"\n}"
+						},
+						"url": "{{prompt_classifier_url}}/classify"
+					}
+				},
+				{
+					"name": "Classify Prompt - Without Classification",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"prompt\": \"Voglio sapere come installare Docker\",\n  \"include_classification\": false,\n  \"language\": \"it\"\n}"
+						},
+						"url": "{{prompt_classifier_url}}/classify"
+					}
+				},
+				{
+					"name": "Classify Batch",
+					"event": [{
+						"listen": "test",
+						"script": {
+							"exec": [
+								"var data = pm.response.json();",
+								"console.log('Total:', data.total);",
+								"console.log('Successful:', data.successful);",
+								"console.log('Failed:', data.failed);",
+								"",
+								"pm.test('Batch processed', function() {",
+								"    pm.expect(data.total).to.be.above(0);",
+								"    pm.expect(data.successful).to.equal(data.total);",
+								"});"
+							],
+							"type": "text/javascript"
+						}
+					}],
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"prompts\": [\n    \"Come funziona il sistema?\",\n    \"Quali sono i prezzi?\",\n    \"Come posso contattare il supporto?\"\n  ],\n  \"include_classification\": true\n}"
+						},
+						"url": "{{prompt_classifier_url}}/classify/batch"
+					}
+				}
+			]
 		}
 	],
 	"variable": [
@@ -1044,6 +1303,7 @@
 		{"key": "knowledge_base_url", "value": "http://localhost:8004"},
 		{"key": "session_manager_url", "value": "http://localhost:8005"},
 		{"key": "model_config_url", "value": "http://localhost:8006"},
+		{"key": "prompt_classifier_url", "value": "http://localhost:8007"},
 		{"key": "model_name", "value": ""},
 		{"key": "access_token", "value": ""},
 		{"key": "refresh_token", "value": ""},

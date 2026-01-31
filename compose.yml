@@ -106,12 +106,16 @@ services:
       - MODEL_CONFIG_URL=http://model-config:8006
       - MODEL_CONFIG_INTERNAL_TOKEN=${INTERNAL_SERVICE_TOKEN:-change-me-in-production}
       - DEFAULT_MODEL_CONFIG_NAME=${DEFAULT_MODEL_CONFIG_NAME:-default}
+      - PROMPT_CLASSIFIER_URL=http://prompt-classifier:8007
+      - ENABLE_CLASSIFICATION_DEFAULT=${ENABLE_CLASSIFICATION_DEFAULT:-false}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
       model-config:
+        condition: service_healthy
+      prompt-classifier:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
@@ -252,6 +256,33 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8006/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 40s
+      retries: 3
+    networks:
+      - chatbot-network
+
+  prompt-classifier:
+    build:
+      context: .
+      dockerfile: services/prompt-classifier/Dockerfile
+    ports:
+      - "8007:8007"
+      - "9097:9090"  # Prometheus metrics
+    extra_hosts:
+      - "sglang.dgx:192.168.9.10"
+    environment:
+      - PYTHONPATH=/app
+      - LOG_LEVEL=INFO
+      - MODEL_CONFIG_URL=http://model-config:8006
+      - MODEL_CONFIG_INTERNAL_TOKEN=${INTERNAL_SERVICE_TOKEN:-change-me-in-production}
+      - DEFAULT_CLASSIFIER_MODEL=${DEFAULT_CLASSIFIER_MODEL:-default}
+    depends_on:
+      model-config:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8007/health"]
       interval: 30s
       timeout: 10s
       start_period: 40s

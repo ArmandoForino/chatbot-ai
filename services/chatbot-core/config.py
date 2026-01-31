@@ -48,6 +48,10 @@ class ChatbotCoreConfig(BaseSettings):
     mcp_server_url: str = "http://localhost:8002"
     knowledge_base_url: str = "http://localhost:8004"
     model_config_url: str = "http://localhost:8006"
+    prompt_classifier_url: str = "http://localhost:8007"
+
+    # Classification settings
+    enable_classification_default: bool = False  # Default value for enable_classification in requests
 
     # Model Config service settings
     model_config_internal_token: str = "change-me-in-production"

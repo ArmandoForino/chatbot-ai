@@ -14,6 +14,17 @@ class ToolCall(BaseModel):
     duration_ms: Optional[float] = Field(None, description="Execution duration in milliseconds")
 
 
+class ClassificationResult(BaseModel):
+    """Prompt classification result from classifier service."""
+    model_config = ConfigDict(protected_namespaces=())
+
+    original_prompt: str = Field(..., description="Original user prompt")
+    reformulated_prompt: str = Field(..., description="Reformulated prompt for RAG")
+    keywords: List[str] = Field(default_factory=list, description="Extracted keywords")
+    query_type: Optional[str] = Field(None, description="Query type classification")
+    confidence: Optional[float] = Field(None, description="Classification confidence")
+
+
 class ChatRequest(BaseModel):
     """Chat request model."""
     model_config = ConfigDict(protected_namespaces=())
@@ -23,6 +34,10 @@ class ChatRequest(BaseModel):
     user_id: Optional[str] = None
     enable_rag: bool = True
     enable_tools: bool = True
+    enable_classification: bool = Field(
+        default=False,
+        description="Enable prompt classification/reformulation before RAG search"
+    )
     model_name: Optional[str] = Field(
         None,
         description="Name of the model configuration to use (from model-config service). If not specified, uses the default."
@@ -82,6 +97,14 @@ class ChatResponse(BaseModel):
     rag_sources: List[Dict[str, Any]] = Field(
         default_factory=list,
         description="RAG source documents"
+    )
+    classification_used: bool = Field(
+        default=False,
+        description="Whether prompt classification was used"
+    )
+    classification_result: Optional[ClassificationResult] = Field(
+        None,
+        description="Prompt classification result if enabled"
     )
     token_usage: Optional[Dict[str, int]] = Field(
         None,
